@@ -118,6 +118,7 @@ function save() {
   fs.renameSync(db + ".tmp", db);
 }
 save();
+if (process.argv[2] === "--init-only") process.exit(0);
 function check(condition, message = "Invalid input", status = 400) {
   if (!condition) throw Object.assign(Error(message), { status });
 }

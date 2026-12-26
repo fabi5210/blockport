@@ -1,5 +1,51 @@
 # Blockport
 
+## Install as a system service
+
+On Linux with systemd or macOS with launchd, use a regular account with sudo access. In Bash run
+
+```bash
+git clone https://github.com/fabi5210/blockport.git
+cd blockport
+. start.sh
+```
+
+In zsh use `. ./start.sh`. You can also run `sh start.sh` from either shell. The installer uses Node.js 24 and npm if available. Otherwise it downloads and checksum-verifies Node 24 under `.blockport/node` on x64 or ARM64 using curl and tar. It installs dependencies, builds the panel, and uses sudo to register and start a boot service that runs as your account. Keep the checkout in place and accessible at boot.
+
+Open http://127.0.0.1:5173 on the host. A fresh install starts in demo mode. For a live Java server, install Java and stop the server first. From the checkout in Bash run
+
+```bash
+export MC_DIR="/absolute/path/to/your/server"
+read -rs -p "Initial admin password (12+ characters): " PANEL_PASSWORD
+export PANEL_PASSWORD
+. start.sh
+unset PANEL_PASSWORD
+```
+
+The installer uses the initial password only to create the live database. It remembers `MC_DIR`, `PANEL_DATA`, `PORT`, and `JAVA_BIN` in `.blockport/service.json`. Use an absolute path for Java if it is outside the service PATH. Set a variable to an empty string to clear a saved value. Stop any running Minecraft servers before updating, then run `git pull` and `. start.sh` again to rebuild and restart the panel.
+
+| Task | Linux | macOS |
+| --- | --- | --- |
+| Status | `systemctl status blockport` | `sudo launchctl print system/com.blockport.panel` |
+| Logs | `journalctl -u blockport -f` | `sudo tail -f /var/log/blockport.log` |
+
+To remove the service while keeping the checkout and data, on Linux run
+
+```sh
+sudo systemctl disable --now blockport
+sudo rm /etc/systemd/system/blockport.service
+sudo systemctl daemon-reload
+```
+
+On macOS run
+
+```sh
+sudo launchctl bootout system/com.blockport.panel
+sudo rm /Library/LaunchDaemons/com.blockport.panel.plist
+```
+
+## Local development
+
 Use Node.js 24 and run `npm ci` followed by `npm run dev`. Open http://127.0.0.1:5173. The dev command builds the frontend and launches the local panel. After a build, `npm start` launches it again.
 
 ## Demo
