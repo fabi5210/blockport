@@ -58,5 +58,6 @@
   unset PANEL_PASSWORD
   npm ci --cache .blockport/npm-cache --no-audit --no-fund
   npm run build
+  echo "Setting up Blockport in live mode"
   PANEL_PASSWORD="$password" node scripts/install-service.js
 )

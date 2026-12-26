@@ -9,19 +9,23 @@ import path from "node:path";
 import pidusage from "pidusage";
 
 const env = process.env,
-  demo = !env.MC_DIR;
+  demo = !env.MC_DIR && env.PANEL_MODE !== "live";
 const data = path.resolve(
   env.PANEL_DATA || ".blockport",
   demo ? "demo" : "live",
 );
-const root = demo ? path.join(data, "server") : fs.realpathSync(env.MC_DIR);
+const root = demo
+  ? path.join(data, "server")
+  : env.MC_DIR
+    ? fs.realpathSync(env.MC_DIR)
+    : null;
 const backups = path.join(data, "backups"),
   db = path.join(data, "state.json");
-if (data.startsWith(root + "/") || data === root)
+if (root && (data.startsWith(root + "/") || data === root))
   throw Error("Keep PANEL_DATA outside MC_DIR");
-fs.mkdirSync(backups, { recursive: true, mode: 0o700 });
+fs.mkdirSync(root ? backups : data, { recursive: true, mode: 0o700 });
 if (
-  !demo &&
+  env.MC_DIR &&
   (root === "/" ||
     fs.realpathSync(backups).startsWith(root + "/") ||
     fs.realpathSync(backups) === root)
@@ -850,8 +854,10 @@ function createRuntime(id, state, root, backups) {
   return { handle, summary, shutdown, audit, file };
 }
 
-panel.theme ??= "sunset";
-servers.set("main", createRuntime("main", panel, root, backups));
+if (root) {
+  panel.theme ??= "sunset";
+  servers.set("main", createRuntime("main", panel, root, backups));
+}
 panel.instances ??= {};
 function loadInstance(id, config) {
   const dir = path.join(instancesDir, id);
@@ -862,7 +868,8 @@ function loadInstance(id, config) {
     path.join(dir, "backups"),
   );
 }
-const configuredServers = [panel, ...Object.values(panel.instances)];
+const configuredServers = Object.values(panel.instances);
+if (root) configuredServers.unshift(panel);
 for (const [id, config] of Object.entries(panel.instances)) {
   config.theme ??= nextTheme(configuredServers);
   servers.set(id, loadInstance(id, config));
@@ -908,14 +915,15 @@ function createServer(input, user) {
     );
   }
   const theme =
-    input.theme ?? nextTheme([panel, ...Object.values(panel.instances)]);
+    input.theme ??
+    nextTheme(Array.from(servers.values(), (server) => server.summary()));
   check(
     typeof theme === "string" && Object.hasOwn(themes, theme),
     "Unknown server theme",
   );
   const release = selection(input, null);
   check(
-    input.distribution !== "Custom",
+    input.distribution !== "Custom" && (root || release),
     "Select a distribution for this server",
   );
   const software = release
@@ -1058,7 +1066,7 @@ app.post("/api/:action", (req, res) => {
         "Invalid username or password",
       );
       signIn(account);
-      servers.get("main").audit(user.name, "Signed in");
+      servers.values().next().value?.audit(user.name, "Signed in");
     }
   }
   if (action === "logout") {
@@ -1079,7 +1087,19 @@ app.post("/api/:action", (req, res) => {
     need("users");
     return res.json({ serverId: createServer(b, user.name) });
   }
-  const server = servers.get(b.serverId ?? "main");
+  let server = servers.get(b.serverId ?? "main");
+  if (!server && (action === "state" || action === "login")) {
+    server = servers.values().next().value;
+    if (!server)
+      return res.json({
+        demo,
+        me: user.name,
+        role: user.role,
+        permissions,
+        servers: [],
+        catalog: can("settings") ? catalog.snapshot() : undefined,
+      });
+  }
   check(server, "Server unavailable", 404);
   return server.handle(
     { action, b, user, permissions, can, need, cookie, demoKey },

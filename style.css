@@ -1039,3 +1039,13 @@ textarea {
     padding: 10px 6px;
   }
 }
+
+.welcomeBanner {
+  width: 100%;
+  display: block;
+  image-rendering: pixelated;
+}
+.login h2 {
+  margin: 0;
+  font-size: 20px;
+}

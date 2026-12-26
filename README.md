@@ -12,14 +12,15 @@ cd blockport
 
 In zsh use `. ./start.sh`. You can also run `sh start.sh` from either shell. The installer uses Node.js 24 and npm if available. Otherwise it downloads and checksum-verifies Node 24 under `.blockport/node` on x64 or ARM64 using curl and tar. It installs dependencies, builds the panel, and uses sudo to register and start a boot service that runs as your account. Keep the checkout in place and accessible at boot.
 
-Open http://127.0.0.1:5173 on the host. A fresh install starts in demo mode. For a live Java server, install Java and stop the server first. From the checkout in Bash run
+The service starts in **live mode**. On the first run, choose a password of at least six characters for `admin`. For unattended setup, supply `PANEL_PASSWORD` in the environment. Later runs reuse the live accounts. Demo accounts and data stay separate.
+
+Open http://127.0.0.1:5173 on the host and sign in as `admin`. You can leave the panel empty and return later. Select **Create your first server** when ready. Each new server gets its own directory, and the first one defaults to port 25565. Install Java before starting a Minecraft server.
+
+To manage an existing server directory as well, stop that server and set `MC_DIR` before running the installer.
 
 ```bash
 export MC_DIR="/absolute/path/to/your/server"
-read -rs -p "Initial admin password (6+ characters): " PANEL_PASSWORD
-export PANEL_PASSWORD
 . start.sh
-unset PANEL_PASSWORD
 ```
 
 The installer uses the initial password only to create the live database. It remembers `MC_DIR`, `PANEL_DATA`, `PORT`, and `JAVA_BIN` in `.blockport/service.json`. Use an absolute path for Java if it is outside the service PATH. Set a variable to an empty string to clear a saved value. Stop any running Minecraft servers before updating, then run `git pull` and `. start.sh` again to rebuild and restart the panel.
@@ -50,7 +51,7 @@ Use Node.js 24 and run `npm ci` followed by `npm run dev`. Open http://127.0.0.1
 
 ## Demo
 
-Without `MC_DIR` the panel simulates a server. Files and users persist under `.blockport/demo`. Adding the first user binds demo owner access to the current browser's cookies. Sign in from a separate browser profile to test other roles. A fresh `PANEL_DATA` folder creates a fresh demo.
+Direct development runs with `npm start` or `npm run dev` simulate a server when both `MC_DIR` and `PANEL_MODE` are unset. For an empty live panel without a system service, set `PANEL_MODE=live` and supply `PANEL_PASSWORD` on first run. Files and users persist under `.blockport/demo`. Adding the first user binds demo owner access to the current browser's cookies. Sign in from a separate browser profile to test other roles. A fresh `PANEL_DATA` folder creates a fresh demo.
 
 ## Manage a local Java Edition server
 

@@ -843,16 +843,6 @@ function App() {
         body: JSON.stringify({ serverId: selected.current, ...body }),
       });
       const value = await res.json();
-      if (
-        res.status === 404 &&
-        action === "state" &&
-        !body.serverId &&
-        selected.current !== "main"
-      ) {
-        selected.current = "main";
-        delete sessionStorage.serverId;
-        return request("state", body);
-      }
       if (res.status === 401) {
         set(value);
         show(null);
@@ -864,12 +854,19 @@ function App() {
       say(e.message);
     }
   }
+  function displayState(value) {
+    if (value.serverId) {
+      selected.current = value.serverId;
+      sessionStorage.serverId = value.serverId;
+    }
+    set(value);
+  }
   async function refresh() {
     const ticket = ++version.current;
     const value = await request("state", {
       loggedOut: !!localStorage.loggedOut,
     });
-    if (value && ticket === version.current) set(value);
+    if (value && ticket === version.current) displayState(value);
   }
   useEffect(() => {
     refresh();
@@ -880,9 +877,7 @@ function App() {
     const value = await request("state", { serverId });
     if (!value) return;
     version.current++;
-    selected.current = serverId;
-    sessionStorage.serverId = serverId;
-    set(value);
+    displayState(value);
     go("Overview");
   }
   async function run(action, body = {}, success) {
@@ -896,7 +891,7 @@ function App() {
         version.current++;
         if (action === "logout") localStorage.loggedOut = "1";
         else delete localStorage.loggedOut;
-        set(result);
+        displayState(result);
         go("Overview");
       } else await refresh();
       if (success) say(success);
@@ -1214,6 +1209,37 @@ function App() {
           </>
         );
     }
+  }
+  if (!s.servers.length) {
+    return (
+      <>
+        {notice}
+        <div className="login">
+          <section>
+            {brand}
+            <img className="welcomeBanner" src="/sunset.png" alt="" />
+            <div className="body">
+              <h2>No servers yet</h2>
+              {can("users") ? (
+                <button className="primary" onClick={() => open("New server")}>
+                  <I.Plus /> Create your first server
+                </button>
+              ) : (
+                <p>The panel owner can create a server here.</p>
+              )}
+              <button onClick={() => run("logout")}>
+                <I.LogOut /> Sign out
+              </button>
+            </div>
+          </section>
+        </div>
+        {modal && (
+          <Modal title={title} close={() => show(null)}>
+            {dialog()}
+          </Modal>
+        )}
+      </>
+    );
   }
   const consolePanel = (
     <Console s={s} run={run} go={go} small={page === "Overview"} />

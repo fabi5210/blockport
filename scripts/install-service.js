@@ -3,6 +3,7 @@ import path from "node:path";
 import { userInfo } from "node:os";
 import { execFileSync } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
+import { createInterface } from "node:readline/promises";
 
 const cwd = process.cwd();
 const { username, homedir } = userInfo();
@@ -12,7 +13,7 @@ const configFile = ".blockport/service.json";
 const previous = fs.existsSync(configFile)
   ? JSON.parse(fs.readFileSync(configFile, "utf8"))
   : {};
-const config = {};
+const config = { PANEL_MODE: "live" };
 for (const key of ["MC_DIR", "PANEL_DATA", "JAVA_BIN", "PORT"]) {
   const value = process.env[key] ?? previous[key];
   if (value) config[key] = value;
@@ -25,20 +26,34 @@ const env = {
   PATH: path.dirname(node) + ":/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin",
   ...config,
 };
-const password = process.env.PANEL_PASSWORD;
+let password = process.env.PANEL_PASSWORD;
 delete process.env.PANEL_PASSWORD;
-if (config.MC_DIR) {
-  const root = fs.realpathSync(config.MC_DIR);
-  const db = path.resolve(config.PANEL_DATA || ".blockport", "live/state.json");
-  if (fs.existsSync(db)) {
-    if (JSON.parse(fs.readFileSync(db)).root !== root)
-      throw Error("Choose a separate PANEL_DATA directory for each server");
-  } else {
-    execFileSync(node, ["server.js", "--init-only"], {
-      env: { ...env, PANEL_PASSWORD: password },
-      stdio: "inherit",
-    });
+const db = path.resolve(config.PANEL_DATA || ".blockport", "live/state.json");
+if (fs.existsSync(db)) {
+  const savedRoot = JSON.parse(fs.readFileSync(db)).root;
+  const root = config.MC_DIR ? fs.realpathSync(config.MC_DIR) : null;
+  if (savedRoot && savedRoot !== root)
+    throw Error("Set MC_DIR to the existing server directory or choose a separate PANEL_DATA directory");
+} else {
+  if (!password) {
+    if (!process.stdin.isTTY)
+      throw Error("Set PANEL_PASSWORD for a non-interactive first installation");
+    // Omit the output stream so terminal editing never echoes the password.
+    const prompt = createInterface({ input: process.stdin, terminal: true });
+    try {
+      do {
+        process.stderr.write("Choose a password for admin (6+ characters): ");
+        password = await prompt.question("");
+        process.stderr.write("\n");
+      } while (password.length < 6);
+    } finally {
+      prompt.close();
+    }
   }
+  execFileSync(node, ["server.js", "--init-only"], {
+    env: { ...env, PANEL_PASSWORD: password },
+    stdio: "inherit",
+  });
 }
 
 function unit() {
@@ -124,7 +139,7 @@ for (let i = 0; i < 30; i++) {
     } else {
       sudo("systemctl", "is-active", file);
     }
-    console.log(`Blockport running in ${config.MC_DIR ? "live" : "demo"} mode at ${url}`);
+    console.log(`Blockport running in live mode at ${url}. Sign in as admin.`);
     process.exit(0);
   }
 }
