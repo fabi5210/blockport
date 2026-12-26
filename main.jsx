@@ -717,6 +717,7 @@ function Management({ s, page, open, run }) {
 }
 function NewServer({ s, busy, submit, cancel }) {
   const ports = new Set(s.servers.map((server) => server.port));
+  ports.add(s.panelPort);
   let port = 25565;
   while (ports.has(port)) port++;
   return (

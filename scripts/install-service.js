@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { createServer } from "node:net";
 import { userInfo } from "node:os";
 import { execFileSync } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
@@ -16,45 +17,79 @@ if (editing && !fs.existsSync(configFile))
 const previous = fs.existsSync(configFile)
   ? JSON.parse(fs.readFileSync(configFile, "utf8"))
   : {};
-async function chooseHost() {
-  const saved = previous.PANEL_HOST || "127.0.0.1";
+const savedHost = previous.PANEL_HOST || "127.0.0.1";
+const savedPort = Number(previous.PORT || 5173);
+
+async function chooseHost(prompt) {
   if (process.env.PANEL_HOST !== undefined) {
     const host = process.env.PANEL_HOST || "127.0.0.1";
     if (!["127.0.0.1", "0.0.0.0"].includes(host))
       throw Error("PANEL_HOST must be 127.0.0.1 or 0.0.0.0");
     return host;
   }
-  if (!process.stdin.isTTY) {
-    if (editing) throw Error("Set PANEL_HOST when running edit.sh without a terminal");
-    return saved;
-  }
-  const prompt = createInterface({ input: process.stdin, output: process.stderr });
-  try {
-    console.log("Panel access\n  1  This machine only (127.0.0.1)\n  2  All IPv4 interfaces (0.0.0.0)");
-    if (editing) console.log("Changing access restarts Blockport and stops running Minecraft servers.");
-    while (true) {
-      const answer = (await prompt.question(`Choose 1 or 2 [${saved === "0.0.0.0" ? 2 : 1}]: `)).trim();
-      if (!answer) return saved;
-      if (answer === "1" || answer === "127.0.0.1") return "127.0.0.1";
-      if (answer === "2" || answer === "0.0.0.0") return "0.0.0.0";
-    }
-  } finally {
-    prompt.close();
+  if (!prompt) return savedHost;
+  console.log("Panel access\n  1  This machine only (127.0.0.1)\n  2  All IPv4 interfaces (0.0.0.0)");
+  while (true) {
+    const answer = (await prompt.question(`Choose 1 or 2 [${savedHost === "0.0.0.0" ? 2 : 1}]: `)).trim();
+    if (!answer) return savedHost;
+    if (answer === "1" || answer === "127.0.0.1") return "127.0.0.1";
+    if (answer === "2" || answer === "0.0.0.0") return "0.0.0.0";
   }
 }
+
+function checkPort(host, port) {
+  return new Promise((resolve, reject) => {
+    const probe = createServer();
+    probe.once("error", reject);
+    probe.listen(port, host, () => probe.close(resolve));
+  });
+}
+
+async function choosePort(prompt, host) {
+  const interactive = prompt && process.env.PORT === undefined;
+  while (true) {
+    const answer = interactive
+      ? (await prompt.question(`Panel port [${savedPort}]: `)).trim()
+      : process.env.PORT;
+    const value = answer || (process.env.PORT === "" ? "5173" : String(savedPort));
+    const port = Number(value);
+    try {
+      if (!/^\d+$/.test(value) || port < 1 || port > 65535)
+        throw Error("Enter a port between 1 and 65535.");
+      // The installed service may already be listening on its saved port.
+      if (!fs.existsSync(configFile) || port !== savedPort)
+        await checkPort(host, port);
+      return port;
+    } catch (error) {
+      if (!interactive) throw error;
+      console.error(error.code === "EADDRINUSE" ? `Port ${port} is already in use.` : error.message);
+    }
+  }
+}
+
 const config = { PANEL_MODE: "live" };
-for (const key of ["MC_DIR", "PANEL_DATA", "JAVA_BIN", "PORT"]) {
+for (const key of ["MC_DIR", "PANEL_DATA", "JAVA_BIN"]) {
   const value = editing ? previous[key] : process.env[key] ?? previous[key];
   if (value) config[key] = value;
 }
-config.PANEL_HOST = await chooseHost();
-if (editing && config.PANEL_HOST === previous.PANEL_HOST) {
-  console.log("Panel access is already set to " + config.PANEL_HOST);
+const prompt = process.stdin.isTTY
+  ? createInterface({ input: process.stdin, output: process.stderr })
+  : null;
+if (editing && !prompt && process.env.PANEL_HOST === undefined && process.env.PORT === undefined)
+  throw Error("Set PANEL_HOST or PORT when running edit.sh without a terminal");
+try {
+  if (editing && prompt)
+    console.log("Changing the address or port restarts Blockport and stops running Minecraft servers.");
+  config.PANEL_HOST = await chooseHost(prompt);
+  config.PORT = String(await choosePort(prompt, config.PANEL_HOST));
+} finally {
+  prompt?.close();
+}
+const port = Number(config.PORT);
+if (editing && config.PANEL_HOST === savedHost && port === savedPort) {
+  console.log(`Panel already listens on ${savedHost}:${savedPort}`);
   process.exit(0);
 }
-const port = Number(config.PORT || 5173);
-if (!Number.isInteger(port) || port < 1 || port > 65535)
-  throw Error("PORT must be between 1 and 65535");
 const env = {
   HOME: homedir,
   PATH: path.dirname(node) + ":/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin",

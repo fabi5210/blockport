@@ -14,11 +14,11 @@ In zsh use `. ./start.sh`. You can also run `sh start.sh` from either shell. The
 
 The service starts in **live mode**. On the first run, choose a password of at least six characters for `admin`. For unattended setup, supply `PANEL_PASSWORD` in the environment. Later runs reuse the live accounts. Demo accounts and data stay separate.
 
-During setup, choose **1** for access from this machine only (`127.0.0.1`) or **2** to listen on all IPv4 interfaces (`0.0.0.0`). Press Enter to keep the current setting. Fresh installs default to local access.
+During setup, choose **1** for access from this machine only (`127.0.0.1`) or **2** to listen on all IPv4 interfaces (`0.0.0.0`). Then enter the panel port. Press Enter at either prompt to keep the displayed value. Fresh installs default to local access on port 5173.
 
-Open http://127.0.0.1:5173 on the host and sign in as `admin`. With option 2, other devices can use `http://<server-ip>:5173`. You can leave the panel empty and return later. Select **Create your first server** when ready. Each new server gets its own directory, and the first one defaults to port 25565. Install Java before starting a Minecraft server.
+Open the URL printed by the installer and sign in as `admin`. With option 2, other devices can use `http://<server-ip>:<panel-port>`. You can leave the panel empty and return later. Select **Create your first server** when ready. Each new server gets its own directory, and the first one defaults to port 25565. Install Java before starting a Minecraft server.
 
-To change panel access later, run `sh edit.sh` from the checkout as the installing user. Changing the address restarts the panel service and stops running Minecraft servers. Start them again from the dashboard. For unattended installs or edits, set `PANEL_HOST` to `127.0.0.1` or `0.0.0.0`.
+To change the panel address or port later, run `sh edit.sh` from the checkout as the installing user. Changing either setting restarts the panel service and stops running Minecraft servers. Start them again from the dashboard. For unattended installs or edits, set `PANEL_HOST` to `127.0.0.1` or `0.0.0.0` and use `PORT` to set the panel port. For example, `PORT=8080 sh edit.sh` changes the port to 8080.
 
 To manage an existing server directory as well, stop that server and set `MC_DIR` before running the installer.
 

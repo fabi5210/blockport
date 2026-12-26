@@ -10,6 +10,7 @@ import pidusage from "pidusage";
 
 const env = process.env,
   demo = !env.MC_DIR && env.PANEL_MODE !== "live";
+const panelPort = Number(env.PORT || 5173);
 const data = path.resolve(
   env.PANEL_DATA || ".blockport",
   demo ? "demo" : "live",
@@ -598,6 +599,7 @@ function createRuntime(id, state, root, backups) {
       return res.json({
         demo,
         serverId: id,
+        panelPort,
         theme: state.theme,
         servers: Array.from(servers.values(), (server) => server.summary()),
         catalog: can("settings") ? catalog.snapshot() : undefined,
@@ -888,6 +890,7 @@ function createServer(input, user) {
     Number.isInteger(port) && port >= 1024 && port <= 65535,
     "Choose a port from 1024 to 65535",
   );
+  check(port !== panelPort, "That port is used by the control panel");
   check(
     Number.isInteger(ram) && ram >= 1 && ram <= 256,
     "Choose 1 to 256 GB of memory",
@@ -1097,6 +1100,7 @@ app.post("/api/:action", (req, res) => {
         role: user.role,
         permissions,
         servers: [],
+        panelPort,
         catalog: can("settings") ? catalog.snapshot() : undefined,
       });
   }
@@ -1121,7 +1125,6 @@ async function shutdown() {
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
 const host = !demo && env.PANEL_HOST === "0.0.0.0" ? "0.0.0.0" : "127.0.0.1";
-const port = Number(env.PORT || 5173);
-app.listen(port, host, () =>
-  console.log(`Blockport listening on ${host}:${port}`),
+app.listen(panelPort, host, () =>
+  console.log(`Blockport listening on ${host}:${panelPort}`),
 );
