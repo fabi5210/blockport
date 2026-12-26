@@ -211,7 +211,8 @@ function createRuntime(id, state, root, backups) {
     restarting = false,
     players = id === "main" && status === "Online" ? [...names] : [],
     logs = [],
-    tps = null;
+    tps = null,
+    polls = 0;
   function log(message, level = "INFO", age = 0) {
     logs.push({
       time: new Date(Date.now() - age * 1000).toTimeString().slice(0, 8),
@@ -231,25 +232,38 @@ function createRuntime(id, state, root, backups) {
     log("Saved the game", "INFO", 65);
     log("EnderFox joined the game", "INFO", 24);
   }
+  // Plugins can replace /list, so ask for the built-in one where they exist.
+  function pollPlayers() {
+    polls++;
+    child.stdin.write(
+      /paper|spigot|purpur/i.test(state.software)
+        ? "minecraft:list\n"
+        : "list\n",
+    );
+  }
   function parse(line) {
-    const text = line.replace(/\x1b\[[0-9;]*m/g, "").replace(/^.*?\]: /, "");
+    const text = line.replace(/\x1b\[[0-9;]*m|§./g, "").replace(/^.*?\]: /, "");
     if (/Done \([\d.]+s\)/.test(text) && status === "Starting") {
       status = "Online";
-      child.stdin.write("list\n");
+      pollPlayers();
     }
-    const match = text.match(/^(\w+) (joined|left) the game/);
-    if (match)
-      players =
-        match[2] === "joined"
-          ? [...new Set([...players, match[1]])]
-          : players.filter((n) => n !== match[1]);
-    if (/^There are \d+ of a max of \d+ players online:/.test(text))
-      players = text
-        .split(":")
-        .at(-1)
+    // Plugins often rewrite join messages; the login and disconnect lines stay.
+    const joined = text.match(
+      /^(\.?\w+)(?:\[.*\] logged in with entity id| (?:\(formerly known as \w+\) )?joined the game)/,
+    );
+    const left = text.match(/^(\.?\w+) (?:left the game|lost connection:)/);
+    if (joined) players = [...new Set([...players, joined[1]])];
+    if (left) players = players.filter((n) => n !== left[1]);
+    const list = text.match(
+      /^There are \d+ of a max (?:of )?\d+ players online:(.*)/,
+    );
+    if (list) {
+      players = list[1]
         .split(",")
         .map((p) => p.trim())
         .filter(Boolean);
+      if (polls) return void polls--;
+    }
     const ticks = text.match(/TPS from last .*?: [*]?([\d.]+)/);
     if (ticks) tps = Number(ticks[1]);
     log(
@@ -371,6 +385,7 @@ function createRuntime(id, state, root, backups) {
     status = "Offline";
     players = [];
     tps = null;
+    polls = 0;
     state.online = false;
     save();
     log("Server stopped");
@@ -408,6 +423,8 @@ function createRuntime(id, state, root, backups) {
     const cmd = value.trim().replace(/^\//, "");
     if (cmd === "stop") return power("Stop");
     log("> " + cmd, "CMD");
+    // A list typed by the user must show up in the console.
+    if (/^(minecraft:)?list\b/.test(cmd)) polls = 0;
     if (!demo) return child.stdin.write(cmd + "\n");
     const [action, name, entry] = cmd.split(" ");
     if (action === "list") log(players.join(", ") || "No players online");
@@ -422,7 +439,7 @@ function createRuntime(id, state, root, backups) {
       ["kick", "ban", "pardon", "op", "deop", "whitelist"].includes(action)
     ) {
       const target = action === "whitelist" ? entry : name;
-      check(/^\w{1,16}$/.test(target || ""));
+      check(/^\.?\w{1,16}$/.test(target || ""));
       if (["kick", "ban"].includes(action))
         players = players.filter((p) => p !== target);
       const list =
@@ -484,6 +501,9 @@ function createRuntime(id, state, root, backups) {
     )
       child.stdin.write("tps\n");
   }, 30000);
+  const roster = setInterval(() => {
+    if (!demo && status === "Online") pollPlayers();
+  }, 10000);
   function playerList(key) {
     if (demo) return state[key];
     try {
@@ -671,7 +691,7 @@ function createRuntime(id, state, root, backups) {
             "deop",
           ].includes(b.action) &&
             typeof b.name === "string" &&
-            /^\w{1,16}$/.test(b.name),
+            /^\.?\w{1,16}$/.test(b.name),
         );
         if (["op", "deop"].includes(b.action)) need("console");
         message = b.action + " " + b.name;
@@ -844,6 +864,7 @@ function createRuntime(id, state, root, backups) {
   function shutdown() {
     clearInterval(sampling);
     clearInterval(polling);
+    clearInterval(roster);
     clearInterval(scheduler);
     restarting = false;
     controller.abort();

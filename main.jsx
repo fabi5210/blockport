@@ -1108,7 +1108,7 @@ function App() {
               label="Minecraft username"
               name="name"
               value={modal.name}
-              pattern="[A-Za-z0-9_]{1,16}"
+              pattern="\.?[A-Za-z0-9_]{1,16}"
             />
             <Field
               name="action"
