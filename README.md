@@ -16,7 +16,7 @@ Open http://127.0.0.1:5173 on the host. A fresh install starts in demo mode. For
 
 ```bash
 export MC_DIR="/absolute/path/to/your/server"
-read -rs -p "Initial admin password (12+ characters): " PANEL_PASSWORD
+read -rs -p "Initial admin password (6+ characters): " PANEL_PASSWORD
 export PANEL_PASSWORD
 . start.sh
 unset PANEL_PASSWORD
@@ -58,7 +58,7 @@ Use an existing, stopped server with its Java runtime installed. Blockport start
 
 ```zsh
 export MC_DIR="/absolute/path/to/your/server"
-read -rs 'PANEL_PASSWORD?Initial admin password (12+ characters): '
+read -rs 'PANEL_PASSWORD?Initial admin password (6+ characters): '
 PANEL_PASSWORD="$PANEL_PASSWORD" npm start
 ```
 

@@ -70,9 +70,9 @@ const names = [
   "Ash",
   "Finn",
 ];
-if (!fs.existsSync(db) && !demo && !(env.PANEL_PASSWORD?.length >= 12))
+if (!fs.existsSync(db) && !demo && !(env.PANEL_PASSWORD?.length >= 6))
   throw Error(
-    "Set PANEL_PASSWORD to at least 12 characters for initial admin sign-in",
+    "Set PANEL_PASSWORD to at least 6 characters for initial admin sign-in",
   );
 if (demo && !fs.existsSync(root)) {
   fs.mkdirSync(path.join(root, "plugins"), { recursive: true });
@@ -692,8 +692,8 @@ function createRuntime(id, state, root, backups) {
           );
           if (!account || b.password)
             check(
-              typeof b.password === "string" && b.password.length >= 12,
-              "Use at least 12 characters",
+              typeof b.password === "string" && b.password.length >= 6,
+              "Use at least 6 characters",
             );
           if (!account) {
             if (demo && !panel.demoKey) {

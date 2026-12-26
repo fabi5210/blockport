@@ -1083,11 +1083,11 @@ function App() {
             <Field
               label={
                 modal.name
-                  ? "New password (optional)"
-                  : "Password (12+ characters)"
+                  ? "New password (optional, 6+ characters)"
+                  : "Password (6+ characters)"
               }
               type="password"
-              minLength="12"
+              minLength="6"
               autoComplete="new-password"
               name="password"
               required={!modal.name}
