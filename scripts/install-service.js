@@ -10,13 +10,47 @@ const { username, homedir } = userInfo();
 const node = process.execPath;
 const mac = process.platform === "darwin";
 const configFile = ".blockport/service.json";
+const editing = process.argv[2] === "--edit";
+if (editing && !fs.existsSync(configFile))
+  throw Error("Run sh start.sh first to install Blockport");
 const previous = fs.existsSync(configFile)
   ? JSON.parse(fs.readFileSync(configFile, "utf8"))
   : {};
+async function chooseHost() {
+  const saved = previous.PANEL_HOST || "127.0.0.1";
+  if (process.env.PANEL_HOST !== undefined) {
+    const host = process.env.PANEL_HOST || "127.0.0.1";
+    if (!["127.0.0.1", "0.0.0.0"].includes(host))
+      throw Error("PANEL_HOST must be 127.0.0.1 or 0.0.0.0");
+    return host;
+  }
+  if (!process.stdin.isTTY) {
+    if (editing) throw Error("Set PANEL_HOST when running edit.sh without a terminal");
+    return saved;
+  }
+  const prompt = createInterface({ input: process.stdin, output: process.stderr });
+  try {
+    console.log("Panel access\n  1  This machine only (127.0.0.1)\n  2  All IPv4 interfaces (0.0.0.0)");
+    if (editing) console.log("Changing access restarts Blockport and stops running Minecraft servers.");
+    while (true) {
+      const answer = (await prompt.question(`Choose 1 or 2 [${saved === "0.0.0.0" ? 2 : 1}]: `)).trim();
+      if (!answer) return saved;
+      if (answer === "1" || answer === "127.0.0.1") return "127.0.0.1";
+      if (answer === "2" || answer === "0.0.0.0") return "0.0.0.0";
+    }
+  } finally {
+    prompt.close();
+  }
+}
 const config = { PANEL_MODE: "live" };
 for (const key of ["MC_DIR", "PANEL_DATA", "JAVA_BIN", "PORT"]) {
-  const value = process.env[key] ?? previous[key];
+  const value = editing ? previous[key] : process.env[key] ?? previous[key];
   if (value) config[key] = value;
+}
+config.PANEL_HOST = await chooseHost();
+if (editing && config.PANEL_HOST === previous.PANEL_HOST) {
+  console.log("Panel access is already set to " + config.PANEL_HOST);
+  process.exit(0);
 }
 const port = Number(config.PORT || 5173);
 if (!Number.isInteger(port) || port < 1 || port > 65535)
@@ -35,6 +69,7 @@ if (fs.existsSync(db)) {
   if (savedRoot && savedRoot !== root)
     throw Error("Set MC_DIR to the existing server directory or choose a separate PANEL_DATA directory");
 } else {
+  if (editing) throw Error("Run sh start.sh first to initialize the live database");
   if (!password) {
     if (!process.stdin.isTTY)
       throw Error("Set PANEL_PASSWORD for a non-interactive first installation");
@@ -139,7 +174,9 @@ for (let i = 0; i < 30; i++) {
     } else {
       sudo("systemctl", "is-active", file);
     }
-    console.log(`Blockport running in live mode at ${url}. Sign in as admin.`);
+    console.log(`Blockport listening on ${config.PANEL_HOST}:${port} in live mode. Open ${url} on this machine.`);
+    if (config.PANEL_HOST === "0.0.0.0")
+      console.log(`On another device, use http://<server-ip>:${port}.`);
     process.exit(0);
   }
 }

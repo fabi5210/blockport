@@ -1120,6 +1120,8 @@ async function shutdown() {
 }
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
-app.listen(Number(env.PORT || 5173), "127.0.0.1", () =>
-  console.log("Blockport running at http://127.0.0.1:" + (env.PORT || 5173)),
+const host = !demo && env.PANEL_HOST === "0.0.0.0" ? "0.0.0.0" : "127.0.0.1";
+const port = Number(env.PORT || 5173);
+app.listen(port, host, () =>
+  console.log(`Blockport listening on ${host}:${port}`),
 );

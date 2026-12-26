@@ -14,7 +14,11 @@ In zsh use `. ./start.sh`. You can also run `sh start.sh` from either shell. The
 
 The service starts in **live mode**. On the first run, choose a password of at least six characters for `admin`. For unattended setup, supply `PANEL_PASSWORD` in the environment. Later runs reuse the live accounts. Demo accounts and data stay separate.
 
-Open http://127.0.0.1:5173 on the host and sign in as `admin`. You can leave the panel empty and return later. Select **Create your first server** when ready. Each new server gets its own directory, and the first one defaults to port 25565. Install Java before starting a Minecraft server.
+During setup, choose **1** for access from this machine only (`127.0.0.1`) or **2** to listen on all IPv4 interfaces (`0.0.0.0`). Press Enter to keep the current setting. Fresh installs default to local access.
+
+Open http://127.0.0.1:5173 on the host and sign in as `admin`. With option 2, other devices can use `http://<server-ip>:5173`. You can leave the panel empty and return later. Select **Create your first server** when ready. Each new server gets its own directory, and the first one defaults to port 25565. Install Java before starting a Minecraft server.
+
+To change panel access later, run `sh edit.sh` from the checkout as the installing user. Changing the address restarts the panel service and stops running Minecraft servers. Start them again from the dashboard. For unattended installs or edits, set `PANEL_HOST` to `127.0.0.1` or `0.0.0.0`.
 
 To manage an existing server directory as well, stop that server and set `MC_DIR` before running the installer.
 
@@ -23,7 +27,7 @@ export MC_DIR="/absolute/path/to/your/server"
 . start.sh
 ```
 
-The installer uses the initial password only to create the live database. It remembers `MC_DIR`, `PANEL_DATA`, `PORT`, and `JAVA_BIN` in `.blockport/service.json`. Use an absolute path for Java if it is outside the service PATH. Set a variable to an empty string to clear a saved value. Stop any running Minecraft servers before updating, then run `git pull` and `. start.sh` again to rebuild and restart the panel.
+The installer uses the initial password only to create the live database. It remembers `MC_DIR`, `PANEL_DATA`, `PANEL_HOST`, `PORT`, and `JAVA_BIN` in `.blockport/service.json`. Use an absolute path for Java if it is outside the service PATH. Set a variable to an empty string to clear a saved value. Stop any running Minecraft servers before updating, then run `git pull` and `. start.sh` again to rebuild and restart the panel.
 
 | Task | Linux | macOS |
 | --- | --- | --- |
@@ -67,7 +71,7 @@ Sign in as `admin`. The initial password is used only when creating the live dat
 
 The owner manages panel accounts. Administrators have full server access including files and commands. Moderators can manage players and see activity. Viewers can monitor the overview and player roster. Advanced mode changes navigation and exposes additional controls within the current role.
 
-The panel listens on loopback. `PORT` defaults to 5173. `PANEL_DATA` defaults to `.blockport`. Use a separate data folder per server, outside the server directory on the same filesystem. Live backups are offline directory copies that skip symbolic links. Restoring retains the previous directory as a snapshot. Jobs run while the panel is running. Stop the Java server before scheduling a backup or schedule the stop separately.
+The panel defaults to loopback. `PORT` defaults to 5173. `PANEL_DATA` defaults to `.blockport`. Use a separate data folder per server, outside the server directory on the same filesystem. Live backups are offline directory copies that skip symbolic links. Restoring retains the previous directory as a snapshot. Jobs run while the panel is running. Stop the Java server before scheduling a backup or schedule the stop separately.
 
 
 ## Server software and versions
