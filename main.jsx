@@ -4,6 +4,7 @@ import "@fontsource-variable/inter";
 import "@fontsource/jetbrains-mono/400.css";
 import * as I from "lucide-react";
 import "./style.css";
+import { themes, nextTheme } from "./themes.js";
 
 const pages = {
   Overview: [I.LayoutDashboard],
@@ -444,6 +445,137 @@ const fields = {
   pvp: "PvP",
   "view-distance": "View distance",
 };
+function ServerIcon({ theme = "sunset" }) {
+  return (
+    <img
+      className="serverIcon"
+      src={theme === "sunset" ? "/block.png" : "/" + theme + "-icon.png"}
+      alt=""
+    />
+  );
+}
+function bannerStyle(theme = "sunset") {
+  return { "--banner": "url(/" + theme + ".png)" };
+}
+function ThemePicker({ initial }) {
+  const [selected, select] = useState(initial);
+  return (
+    <fieldset className="themePicker">
+      <legend>Server icon & banner</legend>
+      <div className="bannerPreview" style={bannerStyle(selected)}>
+        <ServerIcon theme={selected} />
+        <strong>{themes[selected]}</strong>
+      </div>
+      <div className="themeOptions">
+        {Object.entries(themes).map(([key, title]) => (
+          <label key={key} title={title}>
+            <input
+              type="radio"
+              name="theme"
+              value={key}
+              aria-label={title}
+              checked={key === selected}
+              onChange={() => select(key)}
+            />
+            <ServerIcon theme={key} />
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+function SoftwarePicker({ s, creating = false, advanced = false }) {
+  const { versions, stale, refreshing } = s.catalog;
+  const current = creating ? null : s.release;
+  const [type, selectType] = useState(
+    current?.type ?? (creating ? "Vanilla" : "Custom"),
+  );
+  const [version, selectVersion] = useState(
+    current?.auto ? "latest" : (current?.version ?? versions[type]?.[0]),
+  );
+  const releases = versions[type] || [];
+  const custom = type === "Custom";
+  const latest = version === "latest";
+  const selected = latest ? releases[0] : version;
+  const java = selected?.startsWith("1.")
+    ? selected.localeCompare("1.20.5", "en", { numeric: true }) < 0
+      ? 17
+      : 21
+    : 25;
+  const hints = [];
+  if (!custom) {
+    if (stale.includes(type))
+      hints.push(refreshing ? "Checking releases…" : "Using cached releases");
+    if (latest) hints.push("Auto-updates on start");
+    if (!s.demo) {
+      hints.push("Java " + java);
+      if (type === "Spigot") hints.push("BuildTools needs Git and a JDK");
+      if (type === "Paper")
+        hints.push("Uses the newest available build if no stable build exists");
+      if (
+        !creating &&
+        (current?.type !== type || (!latest && current?.version !== version))
+      )
+        hints.push(
+          s.status === "Offline"
+            ? "Installs on next start"
+            : "Stop the server before switching",
+        );
+    }
+  }
+  return (
+    <div className="softwarePicker">
+      <label>
+        Server software
+        <select
+          name="distribution"
+          value={type}
+          onChange={(event) => {
+            const next = event.target.value;
+            selectType(next);
+            selectVersion((old) =>
+              old === "latest" || versions[next]?.includes(old)
+                ? old
+                : versions[next]?.[0],
+            );
+          }}
+        >
+          {Object.keys(versions).map((name) => (
+            <option key={name}>{name}</option>
+          ))}
+          {!creating && <option value="Custom">Custom JAR</option>}
+        </select>
+      </label>
+      {custom ? (
+        <Field label="Software label" name="software" value={s.software} />
+      ) : (
+        <label>
+          Minecraft version
+          <select
+            name="minecraftVersion"
+            required
+            value={version}
+            onChange={(e) => selectVersion(e.target.value)}
+          >
+            <option value="latest">Latest release ({releases[0]})</option>
+            {version && !latest && !releases.includes(version) && (
+              <option value={version}>{version} (current)</option>
+            )}
+            {releases.map((v) => (
+              <option key={v}>{v}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      {!creating && (
+        <div hidden={!custom || !advanced}>
+          <Field label="Startup JAR" name="jar" value={s.jar} />
+        </div>
+      )}
+      {hints.length > 0 && <small>{hints.join(" · ")}</small>}
+    </div>
+  );
+}
 function Settings({ s, run, advanced }) {
   return (
     <section>
@@ -468,9 +600,10 @@ function Settings({ s, run, advanced }) {
           );
         }}
       >
+        <ThemePicker initial={s.theme} />
         <Field label="Server name" name="name" value={s.name} />
         <Field label="Public address" name="address" value={s.address} />
-        <Field label="Software label" name="software" value={s.software} />
+        <SoftwarePicker s={s} advanced={advanced} />
         {Object.keys(fields).map((k, i) => (
           <Field
             key={k}
@@ -500,9 +633,7 @@ function Settings({ s, run, advanced }) {
             value={s.ram}
           />
         </div>
-        <div hidden={!advanced}>
-          <Field label="Startup JAR" name="jar" value={s.jar} />
-        </div>
+
         <footer>
           <button className="primary">Save changes</button>Game settings apply
           on restart
@@ -584,6 +715,101 @@ function Management({ s, page, open, run }) {
     </section>
   );
 }
+function NewServer({ s, busy, submit, cancel }) {
+  const ports = new Set(s.servers.map((server) => server.port));
+  let port = 25565;
+  while (ports.has(port)) port++;
+  return (
+    <form
+      className="setup"
+      onSubmit={(event) => {
+        event.preventDefault();
+        submit(Object.fromEntries(new FormData(event.currentTarget)));
+      }}
+    >
+      <ThemePicker initial={nextTheme(s.servers)} />
+      <small>
+        {s.demo
+          ? "Demo server · Simulated gameplay with separate local files."
+          : "Java Edition · Software installs on first start."}
+      </small>
+      <Field
+        label="Server name"
+        name="name"
+        maxLength={48}
+        autoFocus
+        placeholder="My survival world"
+      />
+      <SoftwarePicker s={s} creating />
+      <div className="setupFields">
+        <Field
+          label="Game mode"
+          name="gamemode"
+          options={["survival", "creative", "adventure", "spectator"]}
+        />
+        <Field
+          label="Difficulty"
+          name="difficulty"
+          options={["peaceful", "easy", "normal", "hard"]}
+          value="normal"
+        />
+        <Field
+          label="Player limit"
+          name="max"
+          type="number"
+          min={1}
+          max={99999}
+          value={20}
+        />
+        <Field
+          label="Memory (GB)"
+          name="ram"
+          type="number"
+          min={1}
+          max={256}
+          value={4}
+        />
+        <Field
+          label="Server port"
+          name="port"
+          type="number"
+          min={1024}
+          max={65535}
+          value={port}
+        />
+        <label className="check">
+          <input type="checkbox" name="whitelist" />
+          Whitelist only
+        </label>
+      </div>
+      {!s.demo && (
+        <label className="check">
+          <input type="checkbox" name="eula" required />
+          <span>
+            I agree to the{" "}
+            <a
+              href="https://www.minecraft.net/eula"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Minecraft EULA
+            </a>
+            .
+          </span>
+        </label>
+      )}
+      <footer>
+        <button type="button" onClick={cancel}>
+          Cancel
+        </button>
+        <button disabled={busy} className="primary">
+          <I.Plus />
+          Create server
+        </button>
+      </footer>
+    </form>
+  );
+}
 function App() {
   const [s, set] = useState(null),
     [page, setPage] = useState("Overview"),
@@ -592,7 +818,8 @@ function App() {
     [advanced, toggle] = useState(localStorage.advanced === "true"),
     [menu, expand] = useState(false),
     [busy, lock] = useState(false);
-  const timer = useRef(),
+  const selected = useRef(sessionStorage.serverId || "main"),
+    timer = useRef(),
     version = useRef(0);
   function say(message) {
     notify(message);
@@ -613,9 +840,19 @@ function App() {
       const res = await fetch("/api/" + action, {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-panel": "1" },
-        body: JSON.stringify(body),
+        body: JSON.stringify({ serverId: selected.current, ...body }),
       });
       const value = await res.json();
+      if (
+        res.status === 404 &&
+        action === "state" &&
+        !body.serverId &&
+        selected.current !== "main"
+      ) {
+        selected.current = "main";
+        delete sessionStorage.serverId;
+        return request("state", body);
+      }
       if (res.status === 401) {
         set(value);
         show(null);
@@ -639,13 +876,23 @@ function App() {
     const id = setInterval(refresh, 3000);
     return () => clearInterval(id);
   }, []);
+  async function selectServer(serverId) {
+    const value = await request("state", { serverId });
+    if (!value) return;
+    version.current++;
+    selected.current = serverId;
+    sessionStorage.serverId = serverId;
+    set(value);
+    go("Overview");
+  }
   async function run(action, body = {}, success) {
     if (busy) return;
     lock(true);
     const result = await request(action, body);
     if (result) {
       show(null);
-      if (action === "logout" || action === "login") {
+      if (action === "createServer") await selectServer(result.serverId);
+      else if (action === "logout" || action === "login") {
         version.current++;
         if (action === "logout") localStorage.loggedOut = "1";
         else delete localStorage.loggedOut;
@@ -881,6 +1128,44 @@ function App() {
             />
           </>,
         );
+      case "Servers":
+        return (
+          <>
+            {s.servers.map((server) => (
+              <button
+                key={server.id}
+                className="server"
+                onClick={() => selectServer(server.id)}
+              >
+                <ServerIcon theme={server.theme} />
+                <div>
+                  {server.name}
+                  <small>
+                    {server.software} · {server.status}
+                  </small>
+                </div>
+                {server.id === s.serverId && <I.Check />}
+              </button>
+            ))}
+            {can("users") && (
+              <button className="primary" onClick={() => open("New server")}>
+                <I.Plus />
+                New server
+              </button>
+            )}
+          </>
+        );
+      case "New server":
+        return (
+          <NewServer
+            s={s}
+            busy={busy}
+            cancel={() => show(null)}
+            submit={(body) =>
+              run("createServer", body, "Server created · Ready to start")
+            }
+          />
+        );
       case "Server details":
         return (
           <>
@@ -942,8 +1227,12 @@ function App() {
       {menu && <div className="scrim" onClick={() => expand(false)} />}
       <aside>
         {brand}
-        <button className="server" onClick={() => open("Server details")}>
-          <img src="/block.png" />
+        <button
+          className="server"
+          title="Switch server"
+          onClick={() => open("Servers")}
+        >
+          <ServerIcon theme={s.theme} />
           <div>
             {s.name}
             <small>{s.software}</small>
@@ -951,7 +1240,18 @@ function App() {
           <I.ChevronsUpDown />
         </button>
         <nav>
-          <h5>Server</h5>
+          <h5 className="serverHeading">
+            Server
+            {can("users") && (
+              <button
+                title="New server"
+                aria-label="New server"
+                onClick={() => open("New server")}
+              >
+                <I.Plus />
+              </button>
+            )}
+          </h5>
           {nav(all.slice(0, 6))}
           {nav(all.slice(6, 9)).length > 0 && <h5>Administration</h5>}
           {nav(all.slice(6, 9))}
@@ -1017,10 +1317,10 @@ function App() {
             <I.Bell />
           </button>
         </div>
-        <div className="workspace" key={page}>
+        <div className="workspace" key={s.serverId + page}>
           {page === "Overview" ? (
             <>
-              <div className="hero">
+              <div className="hero" style={bannerStyle(s.theme)}>
                 <div className="heading">
                   <h1>{s.name}</h1>
                   <span className={"status " + s.status}>

@@ -62,8 +62,19 @@ read -rs 'PANEL_PASSWORD?Initial admin password (12+ characters): '
 PANEL_PASSWORD="$PANEL_PASSWORD" npm start
 ```
 
-Sign in as `admin`. The initial password is used only when creating the live database. On later starts, set `MC_DIR` and run `npm start`. Set `JAVA_BIN` if Java is outside PATH. Advanced mode → Startup controls the JAR filename and maximum heap, initially `server.jar` and 4 GB. Set the public address and software label in Settings. Paper, Spigot and Purpur labels enable polling the server's TPS command. Player and TPS detection use English console output.
+Sign in as `admin`. The initial password is used only when creating the live database. On later starts, set `MC_DIR` and run `npm start`. Set `JAVA_BIN` if Java is outside PATH. Advanced mode → Startup controls the JAR filename and maximum heap, initially `server.jar` and 4 GB. Set the public address in Settings. Paper, Spigot and Purpur labels enable polling the server's TPS command. Player and TPS detection use English console output.
 
 The owner manages panel accounts. Administrators have full server access including files and commands. Moderators can manage players and see activity. Viewers can monitor the overview and player roster. Advanced mode changes navigation and exposes additional controls within the current role.
 
 The panel listens on loopback. `PORT` defaults to 5173. `PANEL_DATA` defaults to `.blockport`. Use a separate data folder per server, outside the server directory on the same filesystem. Live backups are offline directory copies that skip symbolic links. Restoring retains the previous directory as a snapshot. Jobs run while the panel is running. Stop the Java server before scheduling a backup or schedule the stop separately.
+
+
+## Server software and versions
+
+Open **New server** or **Settings** to choose Vanilla, Paper, Fabric, Forge, Spigot or Purpur. Blockport checks the providers’ release feeds at startup and hourly. The selectors show published Minecraft releases from 1.18 onward. If a feed is unavailable, the panel uses its last saved list.
+
+Select a version to pin it, or choose **Latest release** to follow new Minecraft versions for that distribution on start or restart. New servers default to a specific version. Existing live servers use **Custom JAR** until you select a managed distribution. Stop a live server before switching distributions or pinned versions.
+
+The first live start installs the selected software. Check the console for progress. Java must support the selected Minecraft version. Spigot compiles locally using BuildTools, Git and a JDK. Forge runs its installer. Paper prefers stable builds and falls back to the newest available build for that Minecraft version. Automatic updates track changes to the Minecraft version. Mods, plugins and Java are managed separately.
+
+Blockport takes an offline backup before replacing an existing installation. Restoring a versioned backup pins the restored version. Check world and plugin compatibility before changing versions.
