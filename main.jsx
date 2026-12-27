@@ -5,6 +5,8 @@ import "@fontsource/jetbrains-mono/400.css";
 import * as I from "lucide-react";
 import "./style.css";
 import { themes, nextTheme } from "./themes.js";
+import Modal from "./modal.jsx";
+import Files from "./files.jsx";
 
 const pages = {
   Overview: [I.LayoutDashboard],
@@ -80,31 +82,6 @@ function Face({ name, size = 32 }) {
       height="8"
       style={{ width: size, height: size }}
     />
-  );
-}
-function Modal({ title, close, children }) {
-  useEffect(() => {
-    const key = (e) => {
-      if (e.key === "Escape") close();
-    };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, []);
-  return (
-    <div
-      className="shade"
-      onMouseDown={(e) => e.target === e.currentTarget && close()}
-    >
-      <section role="dialog" aria-modal="true" aria-label={title}>
-        <header>
-          {title}
-          <button className="icon" onClick={close}>
-            <I.X />
-          </button>
-        </header>
-        <div className="body">{children}</div>
-      </section>
-    </div>
   );
 }
 function Field({ label, name, value, options, ...props }) {
@@ -357,83 +334,6 @@ function PlayerList({ s, small, go, open }) {
         ))}
         {!players.length && <p>No players found</p>}
       </div>
-    </section>
-  );
-}
-function Files({ request, run, initial = "" }) {
-  const [path, setPath] = useState(""),
-    [data, set] = useState({ items: [] }),
-    [content, edit] = useState(""),
-    [create, add] = useState(false);
-  async function load(path) {
-    const result = await request("files", { path });
-    if (!result) return;
-    set(result);
-    edit(result.content || "");
-    setPath(path);
-    add(false);
-  }
-  useEffect(() => {
-    load(initial);
-  }, []);
-  const parent = path.split("/").slice(0, -1).join("/");
-  const join = (name) => (path ? path + "/" + name : name);
-  return (
-    <section>
-      <header>
-        {path && (
-          <button onClick={() => load(parent)}>
-            <I.ArrowLeft />
-          </button>
-        )}{" "}
-        /{path}
-        <div className="spacer" />
-        {data.items ? (
-          <button onClick={() => add(!create)}>New file</button>
-        ) : (
-          <button
-            className="primary"
-            onClick={() => run("write", { path, content }, "Saved")}
-          >
-            Save file
-          </button>
-        )}
-      </header>
-      {create && (
-        <form
-          className="tools"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const p = join(e.target.filename.value);
-            if (await run("write", { path: p, content: "", create: true }))
-              load(p);
-          }}
-        >
-          <input name="filename" placeholder="config.yml" required />
-          <button>Create</button>
-        </form>
-      )}
-      {data.items ? (
-        <div className="body">
-          {data.items.map((i) => (
-            <button
-              className="file"
-              key={i.name}
-              onClick={() => load(join(i.name))}
-            >
-              {i.folder ? <I.Folder color="#edba75" /> : <I.FileText />}
-              {i.name}
-            </button>
-          ))}
-          {!data.items.length && "Empty folder"}
-        </div>
-      ) : (
-        <textarea
-          spellCheck={false}
-          value={content}
-          onChange={(e) => edit(e.target.value)}
-        />
-      )}
     </section>
   );
 }
@@ -1434,6 +1334,10 @@ function App() {
             <Settings s={s} run={run} advanced={advanced} />
           ) : ["File manager", "Server properties"].includes(page) ? (
             <Files
+              key={page + s.serverId}
+              serverId={s.serverId}
+              say={say}
+              busy={busy}
               run={run}
               request={request}
               initial={page === "Server properties" ? "server.properties" : ""}

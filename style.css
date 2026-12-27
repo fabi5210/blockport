@@ -1049,3 +1049,65 @@ textarea {
   margin: 0;
   font-size: 20px;
 }
+
+.files {
+  overflow: hidden;
+}
+.files.dragging {
+  outline: 2px dashed var(--green);
+  outline-offset: -2px;
+}
+.files header {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 60px;
+  padding-block: 10px;
+}
+.crumbs {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.files .tools {
+  flex-wrap: wrap;
+}
+.files progress {
+  flex: 1;
+  accent-color: var(--green);
+}
+.fileRow {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.fileRow input {
+  width: auto;
+  accent-color: var(--green);
+}
+.files .file {
+  flex: 1;
+  min-width: 0;
+}
+.files .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.detail {
+  width: 72px;
+  flex: none;
+  text-align: right;
+  font-size: 12px;
+  color: var(--muted);
+}
+.files .body {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 760px) {
+  .detail {
+    display: none;
+  }
+  .fileRow {
+    gap: 4px;
+  }
+}

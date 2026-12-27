@@ -4,6 +4,8 @@ import { themes, nextTheme } from "./themes.js";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { isUtf8 } from "node:buffer";
+import { pipeline } from "node:stream/promises";
 import fs from "node:fs";
 import path from "node:path";
 import pidusage from "pidusage";
@@ -182,6 +184,11 @@ function createRuntime(id, state, root, backups) {
         "Links are unavailable",
       );
     }
+    return p;
+  }
+  function entry(name) {
+    const p = file(name);
+    check(p !== root, "Choose a file or folder");
     return p;
   }
   const propsFile = () => file("server.properties");
@@ -661,9 +668,16 @@ function createRuntime(id, state, root, backups) {
     }
     if (
       installing &&
-      ["write", "settings", "restore", "backup", "deleteBackup"].includes(
-        action,
-      )
+      [
+        "write",
+        "mkdir",
+        "rename",
+        "delete",
+        "settings",
+        "restore",
+        "backup",
+        "deleteBackup",
+      ].includes(action)
     )
       check(false, "Wait for server preparation to finish");
     let message = action;
@@ -790,25 +804,72 @@ function createRuntime(id, state, root, backups) {
             items: fs
               .readdirSync(p, { withFileTypes: true })
               .filter((i) => i.isFile() || i.isDirectory())
-              .map((i) => ({ name: i.name, folder: i.isDirectory() })),
+              .flatMap((i) => {
+                // A running server can remove files while they are listed.
+                const info = fs.statSync(path.join(p, i.name), {
+                  throwIfNoEntry: false,
+                });
+                return info
+                  ? {
+                      name: i.name,
+                      folder: i.isDirectory(),
+                      size: info.size,
+                      modified: info.mtimeMs,
+                    }
+                  : [];
+              })
+              .sort(
+                (a, b) => b.folder - a.folder || a.name.localeCompare(b.name),
+              ),
           });
-        check(fs.statSync(p).size <= 1048576, "File exceeds 1 MB");
-        const content = fs.readFileSync(p, "utf8");
-        check(!content.includes("\0") && !content.includes("�"), "Binary file");
-        return res.json({ content });
+        check(
+          fs.statSync(p).size <= 1048576,
+          "Files over 1 MB cannot be edited here. Download it instead.",
+        );
+        const content = fs.readFileSync(p);
+        check(
+          isUtf8(content) && !content.includes(0),
+          "This is not a text file. Download it instead.",
+        );
+        return res.json({ content: content.toString("utf8") });
       }
       case "write": {
         need("files");
         check(
-          /\.(txt|json|yml|yaml|properties|toml|conf|cfg)$/i.test(b.path) &&
-            typeof b.content === "string" &&
+          typeof b.content === "string" &&
             Buffer.byteLength(b.content) <= 1048576,
-          "Choose a text configuration file up to 1 MB",
+          "Text files can be up to 1 MB",
         );
-        fs.writeFileSync(file(b.path), b.content, {
+        fs.writeFileSync(entry(b.path), b.content, {
           flag: b.create ? "wx" : "w",
         });
         message = "Saved " + b.path;
+        break;
+      }
+      case "mkdir":
+        need("files");
+        fs.mkdirSync(entry(b.path));
+        message = "Created folder " + b.path;
+        break;
+      case "rename": {
+        need("files");
+        const from = entry(b.path),
+          to = entry(b.to);
+        check(!fs.existsSync(to), "Something with that name already exists");
+        fs.renameSync(from, to);
+        message = "Moved " + b.path + " to " + b.to;
+        break;
+      }
+      case "delete": {
+        need("files");
+        check(Array.isArray(b.paths) && b.paths.length, "Nothing selected");
+        // Validate everything first so a bad path deletes nothing.
+        for (const target of b.paths.map(entry))
+          fs.rmSync(target, { recursive: true, force: true });
+        message =
+          b.paths.length > 1
+            ? "Deleted " + b.paths.length + " items"
+            : "Deleted " + b.paths[0];
         break;
       }
       case "backup":
@@ -874,7 +935,8 @@ function createRuntime(id, state, root, backups) {
       child.stdin.write("stop\n");
     });
   }
-  return { handle, summary, shutdown, audit, file };
+  const preparing = () => Boolean(installing);
+  return { handle, summary, shutdown, audit, file, entry, preparing };
 }
 
 if (root) {
@@ -1037,9 +1099,7 @@ setInterval(() => {
 app.use(express.static("dist"));
 app.use(express.json({ limit: "2mb" }));
 let attempts = [];
-app.post("/api/:action", (req, res) => {
-  const { action } = req.params,
-    b = req.body;
+function sameOrigin(req) {
   check(
     req.get("x-panel") === "1" &&
       (!req.get("origin") ||
@@ -1047,6 +1107,90 @@ app.post("/api/:action", (req, res) => {
     "Invalid origin",
     403,
   );
+}
+function fileAccess(req) {
+  const cookie = req.headers.cookie?.match(/(?:^|; )bp=([a-f0-9]+)/)?.[1];
+  const session = sessions.get(cookie);
+  const user = state.users.find(
+    (u) => u.name === session?.name && session.expires > Date.now(),
+  );
+  check(user, "Sign in again", 401);
+  check(roles[user.role].includes("files"), "Access denied", 403);
+  const server = servers.get(req.query.serverId || "main");
+  check(server, "Server unavailable", 404);
+  return { user, server };
+}
+
+app.get("/api/download", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const { user, server } = fileAccess(req);
+  const paths = [req.query.path ?? ""].flat();
+  const targets = paths.map(server.file);
+  const stats = targets.map((p) => fs.statSync(p));
+  server.audit(user.name, "Downloaded " + (paths.join(", ") || "all files"));
+  if (targets.length === 1 && stats[0].isFile())
+    return res.download(targets[0], { dotfiles: "allow" });
+  const parent =
+    targets.length === 1 ? path.dirname(targets[0]) : commonParent(targets);
+  const single = targets.length === 1 && paths[0];
+  res.attachment(
+    (single ? path.basename(targets[0]) : "server-files") + ".tar.gz",
+  );
+  // The "./" prefix stops tar reading names such as "@x" or "-x" as options.
+  const tar = spawn("tar", [
+    "-czf",
+    "-",
+    "-C",
+    parent,
+    ...targets.map((p) => "./" + path.relative(parent, p)),
+  ]);
+  tar.stderr.resume();
+  tar.on("error", () => res.destroy());
+  // Exit code 1 means a running server changed a file while it was read.
+  tar.on("close", (code) =>
+    code === 0 || code === 1 ? res.end() : res.destroy(),
+  );
+  res.on("close", () => tar.kill());
+  tar.stdout.pipe(res, { end: false });
+});
+function commonParent(targets) {
+  let parent = path.dirname(targets[0]);
+  while (!targets.every((p) => p.startsWith(parent + path.sep)))
+    parent = path.dirname(parent);
+  return parent;
+}
+
+app.put("/api/upload", async (req, res) => {
+  sameOrigin(req);
+  const { user, server } = fileAccess(req);
+  check(!server.preparing(), "Wait for server preparation to finish");
+  const name = req.query.path,
+    overwrite = req.query.overwrite === "1";
+  const target = server.entry(name);
+  function checkTarget() {
+    const existing = fs.statSync(target, { throwIfNoEntry: false });
+    check(!existing?.isDirectory(), "A folder has that name", 409);
+    check(!existing || overwrite, "File already exists", 409);
+  }
+  checkTarget();
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  // Write beside the target so a failed upload never leaves a partial file.
+  const partial = path.join(path.dirname(target), ".upload-" + token());
+  try {
+    await pipeline(req, fs.createWriteStream(partial, { flags: "wx" }));
+    checkTarget();
+    fs.renameSync(partial, target);
+  } finally {
+    fs.rmSync(partial, { force: true });
+  }
+  server.audit(user.name, "Uploaded " + name);
+  res.json({ ok: true });
+});
+
+app.post("/api/:action", (req, res) => {
+  const { action } = req.params,
+    b = req.body;
+  sameOrigin(req);
   res.set("Cache-Control", "no-store");
   const cookie = req.headers.cookie?.match(/(?:^|; )bp=([a-f0-9]+)/)?.[1];
   const demoKey = req.headers.cookie?.match(/(?:^|; )bpowner=([a-f0-9]+)/)?.[1];
@@ -1146,6 +1290,8 @@ async function shutdown() {
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
 const host = !demo && env.PANEL_HOST === "0.0.0.0" ? "0.0.0.0" : "127.0.0.1";
-app.listen(panelPort, host, () =>
+const listener = app.listen(panelPort, host, () =>
   console.log(`Blockport listening on ${host}:${panelPort}`),
 );
+// Node stops requests after five minutes, which cuts off large uploads.
+listener.requestTimeout = 6 * 3600000;

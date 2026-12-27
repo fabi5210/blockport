@@ -74,6 +74,10 @@ The owner manages panel accounts. Administrators have full server access includi
 The panel defaults to loopback. `PORT` defaults to 5173. `PANEL_DATA` defaults to `.blockport`. Use a separate data folder per server, outside the server directory on the same filesystem. Live backups are offline directory copies that skip symbolic links. Restoring retains the previous directory as a snapshot. Jobs run while the panel is running. Stop the Java server before scheduling a backup or schedule the stop separately.
 
 
+## File manager
+
+Owners and administrators can browse each server's directory, upload files or whole folders (or drag files onto the list), download, rename or move, and delete. Folders and multiple selections download as `.tar.gz`, which needs `tar` on the host. Text files up to 1 MB can be edited in the browser. A reverse proxy in front of the panel may need a higher upload size limit. Stop the server before replacing or deleting world files or JARs.
+
 ## Server software and versions
 
 Open **New server** or **Settings** to choose Vanilla, Paper, Fabric, Forge, Spigot or Purpur. Blockport checks the providers’ release feeds at startup and hourly. The selectors show published Minecraft releases from 1.18 onward. If a feed is unavailable, the panel uses its last saved list.
